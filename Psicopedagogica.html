@@ -2,21 +2,22 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport"
-        content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PSICOPEDAGÓGICA TEC45</title>
 
   <script src="https://unpkg.com/html5-qrcode"></script>
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       font-family: Arial, sans-serif;
       background: #f2f5f8;
       text-align: center;
       margin: 0;
-      padding: 20px;
+      padding: 16px;
     }
 
     .card {
@@ -24,106 +25,426 @@
       margin: 20px auto;
       background: white;
       border-radius: 18px;
-      padding: 20px;
+      padding: 22px;
       box-shadow: 0 4px 15px #0002;
     }
 
-    h1 { color: #17365d; }
+    h1 {
+      color: #17365d;
+      font-size: 25px;
+    }
+
+    p {
+      color: #555;
+    }
+
+    button {
+      background: #17365d;
+      color: white;
+      border: 0;
+      padding: 15px;
+      border-radius: 10px;
+      font-size: 16px;
+      width: 100%;
+      cursor: pointer;
+      margin: 7px 0;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .secondary {
+      background: #e9eff7;
+      color: #17365d;
+    }
+
+    .hidden {
+      display: none !important;
+    }
 
     #reader {
       width: 100%;
-      margin: 20px auto;
+      margin: 18px auto;
     }
 
     #mensaje {
       color: #17365d;
       font-weight: bold;
       margin: 15px 0;
+      min-height: 20px;
     }
 
-    button {
-      background: #17365d;
-      color: white;
-      border: none;
-      padding: 15px;
-      border-radius: 10px;
-      font-size: 17px;
+    label {
+      display: block;
+      text-align: left;
+      margin: 18px 0 6px;
+      font-weight: bold;
+      color: #17365d;
+    }
+
+    select {
       width: 100%;
-      cursor: pointer;
+      padding: 14px;
+      border: 1px solid #aebbc9;
+      border-radius: 9px;
+      background: white;
+      font-size: 16px;
+    }
+
+    .nota {
+      font-size: 13px;
+      color: #666;
+      margin: 12px 0;
     }
   </style>
 </head>
 
 <body>
+
   <main class="card">
-    <h1>📷 PSICOPEDAGÓGICA 45</h1>
-    <p>Escanea el código QR de la credencial del alumno.</p>
 
-    <div id="reader"></div>
-    <div id="mensaje">Preparando cámara...</div>
+    <h1>📋 PSICOPEDAGÓGICA 45</h1>
 
-  
+    <p>Escuela Secundaria Técnica No. 45</p>
+
+    <!-- PANTALLA PRINCIPAL -->
+
+    <section id="inicio">
+
+      <p>¿Cómo deseas localizar al alumno?</p>
+
+      <button type="button" onclick="mostrarQR()">
+        📷 ESCANEAR CÓDIGO QR
+      </button>
+
+      <button type="button" onclick="mostrarManual()">
+        👥 SELECCIONAR ALUMNO
+      </button>
+
+    </section>
+
+    <!-- ESCÁNER QR -->
+
+    <section id="qr" class="hidden">
+
+      <p>Escanea el código QR de la credencial del alumno.</p>
+
+      <div id="reader"></div>
+
+      <div id="mensaje"></div>
+
+      <button
+        type="button"
+        class="secondary"
+        onclick="volver()">
+        ← VOLVER
+      </button>
+
+    </section>
+
+    <!-- SELECCIÓN MANUAL -->
+
+    <section id="manual" class="hidden">
+
+      <label for="grupo">GRADO Y GRUPO</label>
+
+      <select id="grupo" onchange="cargarAlumnos()">
+        <option value="">Selecciona un grupo</option>
+      </select>
+
+      <label for="alumno">NOMBRE DEL ALUMNO</label>
+
+      <select id="alumno" disabled>
+        <option value="">
+          Primero selecciona un grupo
+        </option>
+      </select>
+
+      <div id="estadoManual" class="nota"></div>
+
+      <button
+        type="button"
+        id="abrir"
+        onclick="abrirSeleccionado()"
+        disabled>
+        📋 ABRIR FICHA PSICOPEDAGÓGICA
+      </button>
+
+      <button
+        type="button"
+        class="secondary"
+        onclick="volver()">
+        ← VOLVER
+      </button>
+
+    </section>
+
   </main>
 
   <script>
+    "use strict";
+
     const APP =
       "https://script.google.com/macros/s/AKfycbwngazsMR-6cuX4eCHumHKKiVcKNLQF7lRVUgmvMFiYypm2Fs9yAnIfRZhifCy9EXI/exec";
 
     let scanner = null;
     let procesando = false;
+    let alumnos = [];
+
+    const $ = id => document.getElementById(id);
+
+    function pantalla(id) {
+      ["inicio", "qr", "manual"].forEach(x => {
+        $(x).classList.toggle("hidden", x !== id);
+      });
+    }
+
+    function destino(curp) {
+      return APP +
+        "?accion=psicopedagogica&curp=" +
+        encodeURIComponent(curp);
+    }
+
+    function abrirCurp(curp) {
+      window.location.assign(destino(curp));
+    }
+
+    // OPCIÓN 1: ESCANEAR QR
+
+    function mostrarQR() {
+      pantalla("qr");
+      iniciar();
+    }
 
     function iniciar() {
+
       procesando = false;
 
-      document.getElementById("mensaje").textContent =
+      $("mensaje").textContent =
         "Permite el acceso a la cámara.";
+
+      if (typeof Html5QrcodeScanner === "undefined") {
+        $("mensaje").textContent =
+          "No se pudo cargar el lector QR.";
+        return;
+      }
 
       scanner = new Html5QrcodeScanner(
         "reader",
-        { fps: 10, qrbox: 250 },
+        {
+          fps: 10,
+          qrbox: 250
+        },
         false
       );
 
       scanner.render(
         async function(texto) {
+
           if (procesando) return;
 
-          const curp = texto.trim().toUpperCase();
+          const curp = String(texto || "")
+            .trim()
+            .toUpperCase();
 
           if (!/^[A-ZÑ&]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]{2}$/.test(curp)) {
-            document.getElementById("mensaje").textContent =
+            $("mensaje").textContent =
               "El QR no contiene una CURP válida.";
             return;
           }
 
           procesando = true;
 
-          document.getElementById("mensaje").textContent =
+          $("mensaje").textContent =
             "CURP detectada. Abriendo ficha...";
 
           try {
             await scanner.clear();
           } catch (e) {}
 
-          const url = APP +
-            "?accion=psicopedagogica&curp=" +
-            encodeURIComponent(curp);
+          abrirCurp(curp);
 
-          window.location.href = url;
         },
         function(error) {}
       );
     }
 
-    function reiniciar() {
+    async function detenerCamara() {
+
       if (scanner) {
-        scanner.clear().catch(function() {});
+
+        const s = scanner;
+        scanner = null;
+
+        try {
+          await s.clear();
+        } catch (e) {}
+
       }
-      document.getElementById("reader").innerHTML = "";
-      iniciar();
+
+      $("reader").innerHTML = "";
     }
 
-    iniciar();
+    async function volver() {
+      await detenerCamara();
+      pantalla("inicio");
+    }
+
+    // OPCIÓN 2: SELECCIONAR ALUMNO
+
+    async function mostrarManual() {
+
+      await detenerCamara();
+
+      pantalla("manual");
+
+      $("estadoManual").textContent = "";
+
+      if (!$("grupo").dataset.ready) {
+
+        for (let grado = 1; grado <= 3; grado++) {
+
+          for (const letra of "ABCDE") {
+
+            const opcion = document.createElement("option");
+
+            opcion.value = grado + " " + letra;
+            opcion.textContent = grado + "° " + letra;
+
+            $("grupo").appendChild(opcion);
+
+          }
+        }
+
+        $("grupo").dataset.ready = "1";
+      }
+    }
+
+    // CONSULTAR ALUMNOS POR GRUPO
+
+    function cargarAlumnos() {
+
+      const grupo = $("grupo").value;
+      const sel = $("alumno");
+
+      sel.replaceChildren(
+        new Option("Cargando alumnos...", "")
+      );
+
+      sel.disabled = true;
+      $("abrir").disabled = true;
+
+      alumnos = [];
+
+      if (!grupo) {
+
+        sel.replaceChildren(
+          new Option("Primero selecciona un grupo", "")
+        );
+
+        $("estadoManual").textContent = "";
+        return;
+      }
+
+      $("estadoManual").textContent =
+        "Consultando alumnos del grupo...";
+
+      // JSONP para consultar Apps Script desde GitHub
+      // sin problemas de permisos CORS.
+
+      const callback =
+        "psicoLista_" + Date.now();
+
+      const script = document.createElement("script");
+
+      const temporizador = setTimeout(function() {
+        finalizar("No se recibió respuesta del servidor.");
+      }, 15000);
+
+      function finalizar(error, datos) {
+
+        clearTimeout(temporizador);
+
+        delete window[callback];
+        script.remove();
+
+        if ($("grupo").value !== grupo) return;
+
+        if (error) {
+          sel.replaceChildren(
+            new Option("No se pudo cargar la lista", "")
+          );
+
+          $("estadoManual").textContent = error;
+          return;
+        }
+
+        alumnos = datos.alumnos || [];
+
+        sel.replaceChildren(
+          new Option(
+            alumnos.length
+              ? "Selecciona un alumno"
+              : "No hay alumnos en este grupo",
+            ""
+          )
+        );
+
+        alumnos.forEach(function(a) {
+          sel.add(new Option(a.nombre, a.curp));
+        });
+
+        sel.disabled = !alumnos.length;
+
+        $("estadoManual").textContent =
+          alumnos.length + " alumno(s) encontrado(s).";
+      }
+
+      window[callback] = function(datos) {
+
+        if (!datos || !datos.ok) {
+          finalizar(
+            datos && datos.mensaje
+              ? datos.mensaje
+              : "Error al consultar alumnos."
+          );
+          return;
+        }
+
+        finalizar(null, datos);
+      };
+
+      script.onerror = function() {
+        finalizar("Error de conexión con Apps Script.");
+      };
+
+      script.src = APP +
+        "?accion=lista_psicopedagogica" +
+        "&grupo=" + encodeURIComponent(grupo) +
+        "&callback=" + encodeURIComponent(callback);
+
+      document.body.appendChild(script);
+    }
+
+    $("alumno").addEventListener(
+      "change",
+      function() {
+        $("abrir").disabled = !$("alumno").value;
+      }
+    );
+
+    function abrirSeleccionado() {
+
+      const curp = $("alumno").value;
+
+      if (curp) {
+        abrirCurp(curp);
+      }
+    }
+
   </script>
+
 </body>
 </html>
